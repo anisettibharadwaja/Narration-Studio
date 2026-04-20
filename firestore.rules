@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJob(data) {
+      return data.userId is string &&
+             data.textPreview is string && data.textPreview.size() <= 200 &&
+             data.voice is string &&
+             data.status in ['processing', 'completed', 'failed'] &&
+             data.createdAt is timestamp;
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Narration Jobs collection
+    match /jobs/{jobId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isSignedIn() && 
+                    request.resource.data.userId == request.auth.uid &&
+                    isValidJob(request.resource.data);
+      allow update: if isOwner(resource.data.userId) &&
+                    request.resource.data.userId == resource.data.userId &&
+                    isValidJob(request.resource.data);
+      allow delete: if isOwner(resource.data.userId);
+    }
+  }
+}

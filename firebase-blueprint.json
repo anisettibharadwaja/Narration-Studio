@@ -1,0 +1,26 @@
+{
+  "entities": {
+    "NarrationJob": {
+      "title": "Narration Job",
+      "description": "Represents a single narration generation request and its result.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The user ID who created the job." },
+        "textPreview": { "type": "string", "description": "A truncated preview of the narrated text." },
+        "voice": { "type": "string", "description": "The voice used for narration." },
+        "speed": { "type": "string", "description": "Speed setting (e.g. +0%, -10%)." },
+        "pitch": { "type": "string", "description": "Pitch setting (e.g. +0Hz, -5Hz)." },
+        "audioUrl": { "type": "string", "description": "The URL to the generated audio file." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the job was created." },
+        "status": { "type": "string", "enum": ["processing", "completed", "failed"], "description": "Current status of the job." }
+      },
+      "required": ["userId", "textPreview", "voice", "createdAt", "status"]
+    }
+  },
+  "firestore": {
+    "jobs/{jobId}": {
+      "schema": "NarrationJob",
+      "description": "Collection of all narration jobs."
+    }
+  }
+}
