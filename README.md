@@ -1,67 +1,57 @@
-# Narration Studio
+# Narration Studio - Deployment Guide
 
-A complete, production-ready web application for generating high-quality AI narration for stories and novels.
+This project is architected for a high-performance production environment:
+- **Backend**: Python FastAPI service deployed via Docker (Primary).
+- **Frontend**: React SPA deployed as a static site.
 
-## Features
+---
 
-- **Text Input**: Paste text or upload `.txt` files.
-- **Voice Customization**: Choose between various high-quality neural voices (Ryan, Thomas, etc.).
-- **Speed & Pitch Control**: Fine-tune the narration to your liking.
-- **Background Processing**: Handles large texts by splitting them into manageable chunks.
-- **History**: Keep track of your past narration jobs (synced with Firebase).
-- **Downloads**: Download the generated MP3 files directly to your device.
+## 1. Backend Deployment (Render / Cloud Run)
 
-## Tech Stack
+The backend is located in the `/backend` directory. It is self-contained with its own `Dockerfile` and `requirements.txt`.
 
-- **Frontend**: React (TypeScript), Tailwind CSS, Framer Motion, shadcn/ui.
-- **Backend**: Python (FastAPI), edge-tts, FFmpeg.
-- **Database**: Firebase (Firestore).
-- **Deployment**: Dockerized for Render or any cloud provider.
+### Deployment Steps:
+1.  **Service Type**: Create a new **Web Service** on Render.
+2.  **Environment**: Select **Docker**.
+3.  **Root Directory**: Set to `backend` (or ensure the build context includes the `backend` folder).
+4.  **Environment Variables**:
+    - `PORT`: `3000`
+    - `FIREBASE_SERVICE_ACCOUNT`: (Required) Paste the JSON string of your Firebase Service Account key.
+5.  **Expose**: The backend runs on `0.0.0.0` at the port specified.
 
-## Local Development (Frontend + Simulated Backend)
+---
 
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+## 2. Frontend Deployment (Static Hosting)
 
-2. **Configure Firebase**:
-   Ensure `firebase-applet-config.json` is present in the root with your project credentials.
+The frontend is a Vite-based React application.
 
-3. **Start the development server**:
-   ```bash
-   npm run dev
-   ```
+### Build Steps:
+1.  **Set Environment Variable**: Set `VITE_API_BASE_URL` to the URL of your deployed Backend service (e.g., `https://narration-api.onrender.com`).
+2.  **Install dependencies**:
+    ```bash
+    npm install
+    ```
+3.  **Build**:
+    ```bash
+    npm run build
+    ```
+4.  **Deploy**: Upload the contents of the `dist/` folder to any static hosting provider (Render Static Sites, Vercel, Netlify).
 
-## Local Development (Python Backend)
+---
 
-1. **Navigate to the backend folder**:
-   ```bash
-   cd backend
-   ```
+## 3. Local Development (Preview)
 
-2. **Install requirements**:
-   ```bash
-   pip install -r requirements.txt
-   ```
+The `server.ts` in the root is used **only** for local development and the AI Studio preview. It proxies requests from the React dev server to a local Python instance.
 
-3. **Install FFmpeg**:
-   Ensure `ffmpeg` is installed on your system and available in your PATH.
+1.  **Start Preview**:
+    ```bash
+    npm run dev
+    ```
+    This command starts the Node proxy and attempts to launch the Python backend in the background.
 
-4. **Run the server**:
-   ```bash
-   python main.py
-   ```
-
-## Deployment on Render
-
-1. **New Web Service**: Connect your GitHub repository to Render.
-2. **Environment**: Select `Docker`.
-3. **Build Context**: Set to `backend/` if the Dockerfile is inside, or root if you prefer.
-4. **Environment Variables**:
-   - `PORT`: 3000
-5. **Auto-deploy**: Render will automatically build the image using the provided `Dockerfile`.
-
-## License
-
-SPDX-License-Identifier: Apache-2.0
+2.  **Manual Backend Run**:
+    ```bash
+    cd backend
+    pip install -r requirements.txt
+    python main.py
+    ```

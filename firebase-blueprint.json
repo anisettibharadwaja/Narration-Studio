@@ -11,6 +11,7 @@
         "speed": { "type": "string", "description": "Speed setting (e.g. +0%, -10%)." },
         "pitch": { "type": "string", "description": "Pitch setting (e.g. +0Hz, -5Hz)." },
         "audioUrl": { "type": "string", "description": "The URL to the generated audio file." },
+        "error": { "type": "string", "description": "Error message if the job failed." },
         "createdAt": { "type": "string", "format": "date-time", "description": "When the job was created." },
         "status": { "type": "string", "enum": ["processing", "completed", "failed"], "description": "Current status of the job." }
       },
