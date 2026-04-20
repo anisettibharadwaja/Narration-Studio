@@ -96,30 +96,46 @@ async def process_narration_task(job_id: str, request: NarrationRequest):
     os.makedirs(job_dir, exist_ok=True)
     
     try:
-        logger.info(f"Processing job {job_id} for firestore_id {request.firestore_id}")
+        logger.info(f"[JOB_START] Processing job {job_id} for firestore_id {request.firestore_id}")
+        
+        logger.info(f"[CLEAN_TEXT] Cleaning input text for job {job_id}")
         text = clean_text(request.text)
+        
+        logger.info(f"[SPLIT_TEXT] Creating chunks for job {job_id}")
         chunks = split_text(text)
+        logger.info(f"[SPLIT_TEXT] Created {len(chunks)} chunks for job {job_id}")
+        
         chunk_files = []
         
         # 1. Generate audio for each chunk
         for i, chunk in enumerate(chunks):
             chunk_file = os.path.join(job_dir, f"chunk_{i}.mp3")
+            logger.info(f"[TTS_GEN] Starting generation for chunk {i+1}/{len(chunks)} in job {job_id}")
+            
             communicate = edge_tts.Communicate(
                 chunk, 
                 request.voice, 
                 rate=request.speed, 
                 pitch=request.pitch
             )
-            await communicate.save(chunk_file)
+            
+            try:
+                # Add a timeout to prevent edge-tts from hanging forever
+                await asyncio.wait_for(communicate.save(chunk_file), timeout=60.0)
+                logger.info(f"[TTS_SAVED] Saved chunk {i+1} to {chunk_file}")
+            except asyncio.TimeoutError:
+                logger.error(f"[TTS_TIMEOUT] Generation timed out for chunk {i+1} in job {job_id}")
+                raise Exception(f"Vocal synthesis timed out on chunk {i+1}")
+                
             chunk_files.append(chunk_file)
             
         # 2. Merge using ffmpeg with re-encoding for safety
+        logger.info(f"[FFMPEG_START] Merging {len(chunk_files)} audio chunks for job {job_id}")
         final_output = os.path.join(OUTPUT_DIR, f"{job_id}.mp3")
         concat_file = os.path.join(job_dir, "concat.txt")
         
         with open(concat_file, "w") as f:
             for cf in chunk_files:
-                # Use absolute path for safety in Docker
                 abs_cf = os.path.abspath(cf)
                 f.write(f"file '{abs_cf}'\n")
                 
@@ -130,26 +146,33 @@ async def process_narration_task(job_id: str, request: NarrationRequest):
             final_output
         ]
         
-        process = subprocess.run(cmd, capture_output=True)
-        if process.returncode != 0:
-            error_msg = process.stderr.decode()
-            logger.error(f"FFmpeg Merge Error: {error_msg}")
-            raise Exception("Audio merging failed")
+        try:
+            # Use subprocess.run with timeout (seconds)
+            process = subprocess.run(cmd, capture_output=True, timeout=120)
+            if process.returncode != 0:
+                error_msg = process.stderr.decode()
+                logger.error(f"[FFMPEG_ERROR] FFmpeg Merge Error for job {job_id}: {error_msg}")
+                raise Exception("Audio merging failed during re-encoding")
+            logger.info(f"[FFMPEG_SUCCESS] Successfully merged audio for job {job_id}")
+        except subprocess.TimeoutExpired:
+            logger.error(f"[FFMPEG_TIMEOUT] FFmpeg merge timed out for job {job_id}")
+            raise Exception("Audio assembly timed out (FFmpeg stage)")
             
         # 3. Update Firestore on Success
         if db:
+            logger.info(f"[FIRESTORE_UPDATE_START] Updating status to completed for doc {request.firestore_id}")
             job_ref = db.collection("jobs").document(request.firestore_id)
             job_ref.update({
                 "status": "completed",
-                # The frontend will hit the /download endpoint
                 "audioUrl": f"/api/download/{job_id}",
                 "completedAt": firestore.SERVER_TIMESTAMP
             })
+            logger.info(f"[FIRESTORE_UPDATE_DONE] Successfully updated Firestore doc {request.firestore_id}")
             
-        logger.info(f"Job {job_id} completed and Firestore updated.")
+        logger.info(f"[JOB_COMPLETE] Job {job_id} task finished successfully.")
 
     except Exception as e:
-        logger.error(f"Job {job_id} failed: {str(e)}")
+        logger.error(f"[JOB_FAILED] Job {job_id} crashed: {str(e)}")
         if db:
             try:
                 job_ref = db.collection("jobs").document(request.firestore_id)
@@ -158,11 +181,12 @@ async def process_narration_task(job_id: str, request: NarrationRequest):
                     "error": str(e)
                 })
             except Exception as fe:
-                logger.error(f"Failed to update Firestore with error status: {fe}")
+                logger.error(f"[FIRESTORE_FAIL_ERROR] Failed to mark job as failed in Firestore: {fe}")
     finally:
         # Cleanup temporary chunks
         if os.path.exists(job_dir):
             shutil.rmtree(job_dir)
+            logger.info(f"[CLEANUP] Deleted temporary directory {job_dir}")
 
 @app.post("/api/generate")
 async def generate_narration(request: NarrationRequest, background_tasks: BackgroundTasks):

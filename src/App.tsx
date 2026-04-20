@@ -23,12 +23,12 @@ import {
   FileAudio,
   AlertCircle
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 
 // API Configuration
 // Points to our local preview proxy or production Render URL
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://narration-studio.onrender.com';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
